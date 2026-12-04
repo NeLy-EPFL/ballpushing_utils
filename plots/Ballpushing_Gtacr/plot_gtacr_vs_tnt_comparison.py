@@ -39,7 +39,7 @@ set_illustrator_style()
 # ── Paths ──────────────────────────────────────────────────────────────────────
 
 GTACR_PATH = dataset(
-    "Ballpushing_Gtacr/Datasets/260520_15_summary_Gtacr_TH_Test_Data/summary/pooled_summary.feather"
+    "Ballpushing_Gtacr/Datasets/260521_16_coordinates_Gtacr_Full_Data/summary/pooled_summary.feather"
 )
 TNT_PATH = dataset(
     "Ballpushing_TNTScreen/Datasets/250811_18_summary_TNT_screen_Data/summary/pooled_summary.feather"
@@ -139,6 +139,10 @@ def load_gtacr(test_mode: bool = False) -> pd.DataFrame:
     for col in df.columns:
         if df[col].dtype == bool:
             df[col] = df[col].astype(int)
+    if "BlueLight" not in df.columns:
+        df["BlueLight"] = "on"
+    else:
+        df["BlueLight"] = df["BlueLight"].fillna("on")
     gtacr_nicks = [p["gtacr_nickname"] for p in GENOTYPE_PAIRS]
     df = df[(df["Genotype"].isin(gtacr_nicks)) & (df["BlueLight"] == "on")].copy()
     print(f"  GtACR rows (BlueLight=on): {len(df)}")

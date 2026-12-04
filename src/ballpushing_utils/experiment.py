@@ -60,7 +60,9 @@ class Experiment:
         # If metadata_only is True, don't load the flies
         if not metadata_only:
             self.flies = self.load_flies(
-                custom_config=custom_config, multiprocess=multiprocess, num_processes=num_processes
+                custom_config=custom_config,
+                multiprocess=multiprocess,
+                num_processes=num_processes,
             )
 
     def __str__(self):
@@ -93,7 +95,9 @@ class Experiment:
             # In the metadata_dict, make all they Arena subkeys lower case
 
             for var in variables:
-                metadata_dict[var] = {k.lower(): v for k, v in metadata_dict[var].items()}
+                metadata_dict[var] = {
+                    k.lower(): v for k, v in metadata_dict[var].items()
+                }
             # print(metadata_dict)
             return metadata_dict
 
@@ -148,7 +152,9 @@ class Experiment:
             list: A list of Fly objects.
         """
         # Find all directories containing at least one .mp4 file
-        mp4_directories = [dir for dir in self.directory.glob("**/*") if any(dir.glob("*.mp4"))]
+        mp4_directories = [
+            dir for dir in self.directory.glob("**/*") if any(dir.glob("*.mp4"))
+        ]
 
         # Find all .mp4 files that are named the same as their parent directory
         mp4_files = []
@@ -160,13 +166,17 @@ class Experiment:
                 except IndexError:
                     try:
                         # Look for a video file named with the parent directory and corridor
-                        mp4_file = list(dir.glob(f"{dir.parent.name}_corridor_{dir.name[-1]}.mp4"))[0]
+                        mp4_file = list(
+                            dir.glob(f"{dir.parent.name}_corridor_{dir.name[-1]}.mp4")
+                        )[0]
                     except IndexError:
                         try:
                             # Look for any .mp4 file in the directory
                             mp4_file = list(dir.glob("*.mp4"))[0]
                         except IndexError:
-                            print(f"No video found for {dir.name}. Moving to the next directory.")
+                            print(
+                                f"No video found for {dir.name}. Moving to the next directory."
+                            )
                             continue  # Move on to the next directory
                 # print(f"Found video {mp4_file.name} for {dir.name}")
                 mp4_files.append(mp4_file)
@@ -179,7 +189,11 @@ class Experiment:
                 num_processes = os.cpu_count()
 
             # Create a serializable experiment data dict for workers
-            experiment_data = {"directory": self.directory, "metadata": self.metadata, "fps": self.fps}
+            experiment_data = {
+                "directory": self.directory,
+                "metadata": self.metadata,
+                "fps": self.fps,
+            }
 
             with Pool(processes=num_processes) as pool:
                 results = [
@@ -251,7 +265,9 @@ def filter_experiments(source, **criteria):
     # If the source is a list of flies, check directly for the criteria in flies
     if isinstance(source[0], Fly):
         for fly in source:
-            if all(fly.arena_metadata.get(key) == value for key, value in criteria.items()):
+            if all(
+                fly.arena_metadata.get(key) == value for key, value in criteria.items()
+            ):
                 flies.append(fly)
 
     else:
@@ -265,7 +281,10 @@ def filter_experiments(source, **criteria):
         # Get a list of flies based on the criteria
         for exp in Exps:
             for fly in exp.flies:
-                if all(fly.arena_metadata.get(key) == value for key, value in criteria.items()):
+                if all(
+                    fly.arena_metadata.get(key) == value
+                    for key, value in criteria.items()
+                ):
                     flies.append(fly)
 
     return flies

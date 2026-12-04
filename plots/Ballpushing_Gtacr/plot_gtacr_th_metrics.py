@@ -39,7 +39,7 @@ set_illustrator_style()
 # ── Paths ──────────────────────────────────────────────────────────────────────
 
 SUMMARY_PATH = dataset(
-    "Ballpushing_Gtacr/Datasets/260520_15_summary_Gtacr_TH_Test_Data/summary/pooled_summary.feather"
+    "Ballpushing_Gtacr/Datasets/260521_16_coordinates_Gtacr_Full_Data/summary/pooled_summary.feather"
 )
 METRICS_FILE = (
     Path(__file__).resolve().parents[2]
@@ -55,21 +55,23 @@ N_PERMUTATIONS = 10_000
 # ── Genotypes ──────────────────────────────────────────────────────────────────
 
 EMPTYSPLIT = "OGS32xEmptySplit"
-TEST_GENOTYPES = ["OGS32xMB247", "OGS32xTH"]
+TEST_GENOTYPES = ["OGS32xMB247", "OGS32xTH", "OGS32xOR67d"]
 
 # Scatter-dot colours per genotype, keyed to the brain-region palette.
 # MB247 → Mushroom body blue; TH → Neuropeptide/dopaminergic red;
-# EmptySplit → Control grey.
+# OR67d → Olfactory green; EmptySplit → Control grey.
 GENOTYPE_COLORS: dict[str, str] = {
     EMPTYSPLIT: "#7f7f7f",  # Control
     "OGS32xMB247": "#1f77b4",  # MB
     "OGS32xTH": "#d62728",  # Neuropeptide / dopaminergic
+    "OGS32xOR67d": "#2ca02c",  # Olfactory
 }
 
 GENOTYPE_LABELS: dict[str, str] = {
     EMPTYSPLIT: "EmptySplit",
     "OGS32xMB247": "MB247",
     "OGS32xTH": "TH",
+    "OGS32xOR67d": "OR67d",
 }
 
 # ── Metric name remapping (PCA list uses legacy velocity names) ────────────────
@@ -128,6 +130,11 @@ def load_dataset(test_mode: bool = False) -> pd.DataFrame:
     print(f"Loading dataset from: {SUMMARY_PATH}")
     df = read_feather(SUMMARY_PATH)
     print(f"  Loaded: {df.shape}")
+
+    if "BlueLight" not in df.columns:
+        df["BlueLight"] = "on"
+    else:
+        df["BlueLight"] = df["BlueLight"].fillna("on")
 
     for col in df.columns:
         if df[col].dtype == bool:
