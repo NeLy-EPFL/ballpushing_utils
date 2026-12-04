@@ -283,7 +283,18 @@ def _build_app(df: pd.DataFrame) -> pn.template.BootstrapTemplate:
         value=[],
         placeholder="All in selected regions",
     )
-    controls_w = pn.widgets.Checkbox(name="Include controls", value=True)
+    _control_options = sorted(_CONTROL_NICKNAMES)
+    controls_select_w = pn.widgets.CheckBoxGroup(
+        name="Show controls",
+        options=_control_options,
+        value=_control_options,
+        inline=False,
+    )
+    ci_control_w = pn.widgets.Select(
+        name="CI reference control",
+        options=_control_options,
+        value="Empty-Split",
+    )
 
     @pn.depends(region_w.param.value, watch=True)
     def _sync_genotypes(regions: list[str]) -> None:
@@ -294,26 +305,26 @@ def _build_app(df: pd.DataFrame) -> pn.template.BootstrapTemplate:
 
     _sync_genotypes(default_regions)
 
-    def _filtered_df(genotypes: list[str], regions: list[str], include_controls: bool) -> pd.DataFrame:
+    def _filtered_df(genotypes: list[str], regions: list[str], selected_controls: list[str]) -> pd.DataFrame:
         if genotypes:
             mask = df["Nickname"].isin(genotypes)
-            # Controls are always appended when the toggle is on so they provide
-            # a visible reference regardless of which experimental subset is chosen.
-            if include_controls:
-                mask = mask | df["Nickname"].isin(_CONTROL_NICKNAMES)
+            if selected_controls:
+                mask = mask | df["Nickname"].isin(selected_controls)
         elif regions:
             mask = df["Brain region"].isin(regions)
-            if not include_controls:
-                mask = mask & ~df["Nickname"].isin(_CONTROL_NICKNAMES)
+            excluded = _CONTROL_NICKNAMES - set(selected_controls)
+            mask = mask & ~df["Nickname"].isin(excluded)
+            if selected_controls:
+                mask = mask | df["Nickname"].isin(selected_controls)
         else:
             mask = pd.Series(True, index=df.index)
-            if not include_controls:
-                mask = mask & ~df["Nickname"].isin(_CONTROL_NICKNAMES)
+            excluded = _CONTROL_NICKNAMES - set(selected_controls)
+            mask = mask & ~df["Nickname"].isin(excluded)
         return df[mask].copy()
 
-    @pn.depends(genotype_w.param.value, region_w.param.value, controls_w.param.value)
-    def _fly_count(genotypes, regions, include_controls):
-        n = len(_filtered_df(genotypes, regions, include_controls))
+    @pn.depends(genotype_w.param.value, region_w.param.value, controls_select_w.param.value)
+    def _fly_count(genotypes, regions, selected_controls):
+        n = len(_filtered_df(genotypes, regions, selected_controls))
         return pn.pane.Markdown(f"**{n:,} flies** in selection")
 
     # ── Boxplot tab ────────────────────────────────────────────────────────────
@@ -330,14 +341,15 @@ def _build_app(df: pd.DataFrame) -> pn.template.BootstrapTemplate:
     @pn.depends(
         genotype_w.param.value,
         region_w.param.value,
-        controls_w.param.value,
+        controls_select_w.param.value,
+        ci_control_w.param.value,
         boxplot_metric_w.param.value,
         n_cols_w.param.value,
         invert_axes_w.param.value,
         sort_desc_w.param.value,
     )
-    def _boxplot_view(genotypes, regions, include_controls, metric_labels, n_cols, invert_axes, sort_desc):
-        sub = _filtered_df(genotypes, regions, include_controls)
+    def _boxplot_view(genotypes, regions, selected_controls, ci_control, metric_labels, n_cols, invert_axes, sort_desc):
+        sub = _filtered_df(genotypes, regions, selected_controls)
         metrics = [metric_label_to_col[lbl] for lbl in metric_labels if lbl in metric_label_to_col]
 
         if sub.empty or not metrics:
@@ -400,11 +412,11 @@ def _build_app(df: pd.DataFrame) -> pn.template.BootstrapTemplate:
             )
             layers: list = [bw, sc]
 
-            # Bootstrapped 95 % CI band from all controls combined.
-            # Rendered behind box/scatter; disappears automatically when controls
-            # are hidden, so no separate toggle is needed.
-            if include_controls:
-                ctrl_vals = sub.loc[ctrl_mask, metric].dropna().values
+            # Bootstrapped 95 % CI band from the selected CI reference control.
+            # Drawn from the full dataset so the reference is stable regardless
+            # of which controls are currently shown.
+            if ci_control:
+                ctrl_vals = df.loc[df["Nickname"] == ci_control, metric].dropna().values
                 if len(ctrl_vals) >= 2:
                     ci_lo, ci_hi = _bootstrap_ci_median(ctrl_vals)
                     if not (np.isnan(ci_lo) or np.isnan(ci_hi)):
@@ -454,13 +466,13 @@ def _build_app(df: pd.DataFrame) -> pn.template.BootstrapTemplate:
     @pn.depends(
         genotype_w.param.value,
         region_w.param.value,
-        controls_w.param.value,
+        controls_select_w.param.value,
         scatter_x_w.param.value,
         scatter_y_w.param.value,
         color_by_w.param.value,
     )
-    def _scatter_view(genotypes, regions, include_controls, x_col, y_col, color_col):
-        sub = _filtered_df(genotypes, regions, include_controls)
+    def _scatter_view(genotypes, regions, selected_controls, x_col, y_col, color_col):
+        sub = _filtered_df(genotypes, regions, selected_controls)
 
         if sub.empty or x_col is None or y_col is None:
             return pn.pane.Markdown("_No data for the current selection._")
@@ -502,7 +514,7 @@ def _build_app(df: pd.DataFrame) -> pn.template.BootstrapTemplate:
 
         # ── Per-control confidence ellipses (rendered first, behind points) ──
         # One ellipse per control nickname so their individual spreads are visible.
-        if include_controls:
+        if selected_controls:
             for ctrl_nick in sorted(ctrl_data["Nickname"].unique()):
                 cd = ctrl_data[ctrl_data["Nickname"] == ctrl_nick]
                 if len(cd) < 4:
@@ -547,7 +559,7 @@ def _build_app(df: pd.DataFrame) -> pn.template.BootstrapTemplate:
             )
 
         # ── Control scatter (diamonds, on top, with black outline) ─────────────
-        if include_controls and not ctrl_data.empty:
+        if selected_controls and not ctrl_data.empty:
             layers.append(
                 hv.Scatter(ctrl_data, kdims=[x_col, y_col], vdims=vdims).opts(
                     opts.Scatter(
@@ -584,7 +596,10 @@ def _build_app(df: pd.DataFrame) -> pn.template.BootstrapTemplate:
         pn.pane.Markdown("### Filters"),
         region_w,
         genotype_w,
-        controls_w,
+        pn.layout.Divider(),
+        pn.pane.Markdown("**Controls**"),
+        controls_select_w,
+        ci_control_w,
         pn.layout.Divider(),
         _fly_count,
         width=280,
